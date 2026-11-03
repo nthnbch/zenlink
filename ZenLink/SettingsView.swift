@@ -3,58 +3,41 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject var appSettings: AppSettings
     @EnvironmentObject var clipboardManager: ClipboardManager
-    @EnvironmentObject var localizationManager: LocalizationManager
     @State private var newExclusion = ""
-    @State private var refreshID = UUID()
     
     var body: some View {
         TabView {
             GeneralSettingsView()
                 .environmentObject(appSettings)
                 .environmentObject(clipboardManager)
-                .environmentObject(localizationManager)
                 .tabItem {
                     Label("tab_general".localized, systemImage: "gear")
                 }
             
             ExclusionsSettingsView(newExclusion: $newExclusion)
                 .environmentObject(appSettings)
-                .environmentObject(localizationManager)
                 .tabItem {
                     Label("tab_exclusions".localized, systemImage: "list.bullet")
                 }
             
             AdvancedSettingsView()
                 .environmentObject(appSettings)
-                .environmentObject(localizationManager)
                 .tabItem {
                     Label("tab_advanced".localized, systemImage: "slider.horizontal.3")
                 }
             
-            LanguageSettingsView()
-                .environmentObject(localizationManager)
-                .tabItem {
-                    Label("tab_language".localized, systemImage: "globe")
-                }
-            
             InformationSettingsView()
-                .environmentObject(localizationManager)
                 .tabItem {
                     Label("tab_information".localized, systemImage: "info.circle")
                 }
         }
         .navigationTitle("settings_title".localized)
-        .id(refreshID)
-        .onReceive(NotificationCenter.default.publisher(for: .languageChanged)) { _ in
-            refreshID = UUID()
-        }
     }
 }
 
 struct GeneralSettingsView: View {
     @EnvironmentObject var appSettings: AppSettings
     @EnvironmentObject var clipboardManager: ClipboardManager
-    @EnvironmentObject var localizationManager: LocalizationManager
     
     var body: some View {
         Form {
@@ -112,7 +95,6 @@ struct GeneralSettingsView: View {
 
 struct ExclusionsSettingsView: View {
     @EnvironmentObject var appSettings: AppSettings
-    @EnvironmentObject var localizationManager: LocalizationManager
     @Binding var newExclusion: String
     
     var body: some View {
@@ -186,7 +168,6 @@ struct ExclusionsSettingsView: View {
 
 struct AdvancedSettingsView: View {
     @EnvironmentObject var appSettings: AppSettings
-    @EnvironmentObject var localizationManager: LocalizationManager
     
     var body: some View {
         Form {
@@ -258,43 +239,7 @@ struct AdvancedSettingsView: View {
     }
 }
 
-struct LanguageSettingsView: View {
-    @EnvironmentObject private var localizationManager: LocalizationManager
-    
-    var body: some View {
-        Form {
-            Section {
-                ForEach(localizationManager.availableLanguages, id: \.0) { language in
-                    HStack {
-                        Text(language.1)
-                        Spacer()
-                        if localizationManager.currentLanguage == language.0 {
-                            Image(systemName: "checkmark")
-                                .foregroundColor(.accentColor)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        localizationManager.currentLanguage = language.0
-                    }
-                }
-            } header: {
-                Text("language_settings_title".localized)
-                    .font(.headline)
-            } footer: {
-                Text("language_settings_description".localized)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-        }
-        .formStyle(.grouped)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .padding()
-    }
-}
-
 struct InformationSettingsView: View {
-    @EnvironmentObject var localizationManager: LocalizationManager
     
     var body: some View {
         Form {
@@ -339,7 +284,7 @@ struct InformationSettingsView: View {
                     }
                 }
                 
-                Link(destination: URL(string: "https://helloworld.com")!) {
+                Link(destination: URL(string: "https://nathan.swiss/projects/")!) {
                     HStack {
                         Image(systemName: "link")
                             .foregroundColor(.accentColor)
@@ -373,5 +318,4 @@ struct InformationSettingsView: View {
     SettingsView()
         .environmentObject(AppSettings.shared)
         .environmentObject(ClipboardManager())
-        .environmentObject(LocalizationManager.shared)
 }

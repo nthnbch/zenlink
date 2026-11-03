@@ -1,6 +1,7 @@
 import Foundation
 import AppKit
 import SwiftUI
+import Combine
 
 struct ClipboardActivity {
     let timestamp: Date
@@ -50,58 +51,95 @@ class ClipboardManager: ObservableObject {
     private var lastClipboardContent: String = ""
     private var lastDailyCountReset: Date = Date()
     private let urlCleaner = URLCleaner()
+    private var cancellables = Set<AnyCancellable>()
     
     init() {
         resetDailyCountIfNeeded()
         requestNotificationPermission()
         
-        // Start monitoring after an even longer delay to ensure all UI is settled
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-            self.startMonitoring()
+        // Observe changes to clipboard check interval - always on main thread
+        AppSettings.shared.$clipboardCheckInterval
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.restartMonitoring()
+            }
+            .store(in: &cancellables)
+        
+        // Start monitoring after delay
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            self?.startMonitoring()
         }
     }
     
     deinit {
-        stopMonitoring()
+        // Clean up on main thread if possible
+        timer?.invalidate()
+        timer = nil
+        cancellables.removeAll()
     }
     
     func startMonitoring() {
-        stopMonitoring()
-        
-        // Use a simple timer without RunLoop complications
-        timer = Timer.scheduledTimer(withTimeInterval: AppSettings.shared.clipboardCheckInterval, repeats: true) { [weak self] _ in
-            // Execute clipboard check entirely on background queue
-            DispatchQueue.global(qos: .utility).async {
-                self?.checkClipboard()
+        // Ensure on main thread
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.startMonitoring()
             }
+            return
         }
         
-        // Initial check after a delay
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.5) {
-            self.checkClipboard()
+        // Stop existing timer
+        timer?.invalidate()
+        
+        // Create new timer on main RunLoop
+        timer = Timer.scheduledTimer(withTimeInterval: AppSettings.shared.clipboardCheckInterval, repeats: true) { [weak self] _ in
+            self?.checkClipboard()
         }
     }
     
     func stopMonitoring() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.stopMonitoring()
+            }
+            return
+        }
+        
         timer?.invalidate()
         timer = nil
     }
     
+    private func restartMonitoring() {
+        stopMonitoring()
+        startMonitoring()
+    }
+    
     func resetDailyCount() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.resetDailyCount()
+            }
+            return
+        }
+        
         dailyCleanedCount = 0
         lastDailyCountReset = Date()
     }
     
     private func checkClipboard() {
-        guard AppSettings.shared.isEnabled else { return }
-        
-        // Vérifier que l'application est bien initialisée
-        guard Bundle.main.bundleIdentifier != nil else {
+        // Always run on main thread for simplicity
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.checkClipboard()
+            }
             return
         }
         
-        let pasteboard = NSPasteboard.general
-        guard let currentContent = pasteboard.string(forType: .string),
+        guard AppSettings.shared.isEnabled else { return }
+        guard Bundle.main.bundleIdentifier != nil else { return }
+        
+        // Get clipboard content
+        guard let currentContent = NSPasteboard.general.string(forType: .string),
               currentContent != lastClipboardContent,
               !currentContent.isEmpty else {
             return
@@ -109,10 +147,10 @@ class ClipboardManager: ObservableObject {
         
         lastClipboardContent = currentContent
         
-        // Vérifier si c'est une URL
+        // Check if content is a valid URL
         guard isValidURL(currentContent) else { return }
         
-        // Vérifier si le domaine est exclu
+        // Check if domain is excluded from cleaning
         if let url = URL(string: currentContent),
            let host = url.host?.lowercased(),
            AppSettings.shared.excludedDomains.contains(where: { host.contains($0) || $0.contains(host) }) {
@@ -127,24 +165,20 @@ class ClipboardManager: ObservableObject {
             return
         }
         
-        // Nettoyer l'URL
+        // Clean the URL
         let cleanedURL = urlCleaner.cleanURL(currentContent)
         let wasChanged = cleanedURL != currentContent
         
         if wasChanged {
-            // Remplacer le contenu du presse-papiers sur la main queue
-            DispatchQueue.main.async {
-                pasteboard.clearContents()
-                pasteboard.setString(cleanedURL, forType: .string)
-            }
+            // Update clipboard
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(cleanedURL, forType: .string)
             
-            // Mettre à jour les statistiques
-            DispatchQueue.main.async {
-                AppSettings.shared.incrementTotalCleaned()
-                self.dailyCleanedCount += 1
-            }
+            // Update statistics
+            AppSettings.shared.incrementTotalCleaned()
+            dailyCleanedCount += 1
             
-            // Afficher une notification si activée
+            // Show notification if enabled
             if AppSettings.shared.showNotifications {
                 showNotification(originalURL: currentContent, cleanedURL: cleanedURL)
             }
@@ -160,15 +194,12 @@ class ClipboardManager: ObservableObject {
     }
     
     private func addActivity(_ activity: ClipboardActivity) {
-        // Use an even longer delay to ensure layout is completely done
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-            guard let self = self else { return }
-            self.updateActivityBatched(activity)
-        }
+        // Already on main thread, no delay needed
+        updateActivityBatched(activity)
     }
     
     private func updateActivityBatched(_ activity: ClipboardActivity) {
-        // Simple update without animation to prevent layout recursion
+        // Update without animation to prevent layout recursion
         recentActivity.insert(activity, at: 0)
         
         // Keep only the last 10 activities
@@ -187,6 +218,13 @@ class ClipboardManager: ObservableObject {
     }
     
     private func resetDailyCountIfNeeded() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.resetDailyCountIfNeeded()
+            }
+            return
+        }
+        
         let calendar = Calendar.current
         if !calendar.isDate(lastDailyCountReset, inSameDayAs: Date()) {
             resetDailyCount()
@@ -194,12 +232,12 @@ class ClipboardManager: ObservableObject {
     }
     
     private func requestNotificationPermission() {
-        // Éviter les problèmes de bundle avec UNUserNotificationCenter
-        // On utilisera NSUserNotification à la place pour la compatibilité
+        // Notification permission handling
+        // Note: Using deprecated NSUserNotification for compatibility
     }
     
     private func showNotification(originalURL: String, cleanedURL: String) {
-        // Notifications désactivées pour éviter les APIs dépréciées
-        // On peut ajouter une indication visuelle dans l'interface plus tard
+        // Notifications currently disabled to avoid deprecated APIs
+        // TODO: Implement using UNUserNotificationCenter for modern macOS versions
     }
 }

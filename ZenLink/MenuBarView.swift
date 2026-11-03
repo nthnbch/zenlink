@@ -3,20 +3,18 @@ import SwiftUI
 struct MenuBarView: View {
     @EnvironmentObject var appSettings: AppSettings
     @EnvironmentObject var clipboardManager: ClipboardManager
-    @EnvironmentObject var localizationManager: LocalizationManager
-    @State private var refreshID = UUID()
     
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // En-tête avec statut
+            // Header with status
             headerSection
             
             Divider()
             
-            // Statistiques compactes  
+            // Compact statistics
             statisticsSection
             
-            // Activité récente (toujours présente pour éviter les recomputations)
+            // Recent activity (always present to avoid recomputations)
             Divider()
             activitySection
             
@@ -27,10 +25,6 @@ struct MenuBarView: View {
         }
         .frame(width: 300)
         .background(Color(NSColor.controlBackgroundColor))
-        .id(refreshID) // Use refreshID instead of static string
-        .onReceive(NotificationCenter.default.publisher(for: .languageChanged)) { _ in
-            refreshID = UUID()
-        }
     }
     
     private var headerSection: some View {
@@ -166,57 +160,31 @@ struct MenuBarView: View {
     
     private var actionsSection: some View {
         VStack(spacing: 0) {
-            // Settings link with proper SettingsLink for all macOS versions
-            if #available(macOS 14.0, *) {
-                SettingsLink {
-                    HStack(spacing: 8) {
-                        Image(systemName: "gear")
-                            .font(.caption)
-                            .frame(width: 12)
-                        
-                        Text("settings_menu".localized)
-                            .font(.caption)
-                        
-                        Spacer()
-                        
-                        Image(systemName: "chevron.right")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                    }
-                    .foregroundColor(.primary)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .contentShape(Rectangle())
+            // Settings button - use custom window for all versions to ensure proper activation
+            Button(action: {
+                openSettings()
+            }) {
+                HStack(spacing: 8) {
+                    Image(systemName: "gear")
+                        .font(.caption)
+                        .frame(width: 12)
+                    
+                    Text("settings_menu".localized)
+                        .font(.caption)
+                    
+                    Spacer()
+                    
+                    Image(systemName: "chevron.right")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
                 }
-                .buttonStyle(.plain)
-                .help("tooltip_settings".localized)
-            } else {
-                // For macOS 13, use a direct button that triggers settings window
-                Button(action: {
-                    openSettingsForMacOS13()
-                }) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "gear")
-                            .font(.caption)
-                            .frame(width: 12)
-                        
-                        Text("settings_menu".localized)
-                            .font(.caption)
-                        
-                        Spacer()
-                        
-                        Image(systemName: "chevron.right")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                    }
-                    .foregroundColor(.primary)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("tooltip_settings".localized)
+                .foregroundColor(.primary)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .help("tooltip_settings".localized)
             
             Divider()
                 .padding(.horizontal, 16)
@@ -246,8 +214,11 @@ struct MenuBarView: View {
         .padding(.vertical, 8)
     }
     
-    // Simple settings opener for macOS 13
-    private func openSettingsForMacOS13() {
+    // Settings window opener
+    private func openSettings() {
+        // Activate the app first to bring it to the foreground
+        NSApp.activate(ignoringOtherApps: true)
+        
         // Create and show settings window directly
         let settingsWindow = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 500, height: 400),
@@ -264,8 +235,8 @@ struct MenuBarView: View {
         settingsWindow.center()
         settingsWindow.makeKeyAndOrderFront(nil)
         
-        // Ensure the window stays on top
-        settingsWindow.level = .modalPanel
+        // Ensure the window appears above other windows
+        settingsWindow.level = .floating
     }
     
 }
