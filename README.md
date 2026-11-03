@@ -1,193 +1,86 @@
 # ZenLink
 
-> Automatic URL cleaning for macOS. Remove tracking parameters and protect your privacy.
+A small macOS menu bar app that removes tracking parameters from the links you copy.
 
-[![macOS](https://img.shields.io/badge/macOS-13.0+-blue?style=flat-square&logo=apple)](https://www.apple.com/macos/)
-[![Swift](https://img.shields.io/badge/Swift-5.9+-orange?style=flat-square&logo=swift)](https://swift.org)
-[![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
+Copy `https://example.com/article?utm_source=newsletter&fbclid=abc&id=42` and paste
+`https://example.com/article?id=42`. Everything happens on your Mac, with no network access.
 
-## Overview
+## Install
 
-ZenLink is a native macOS menu bar application that automatically removes tracking parameters from URLs in your clipboard. All processing happens locally on your device with zero network requests.
+1. Download `ZenLink-<version>.zip` from the [latest release](https://github.com/nthnbch/zenlink/releases/latest).
+2. Unzip it and move `ZenLink.app` to `/Applications`.
+3. Open it. A link icon appears in the menu bar.
 
-## Key Features
+The app is not notarized (there is no paid Apple Developer account behind it), so macOS
+blocks the first launch. Either right-click the app and choose **Open**, or run:
 
-- **Automatic Cleaning** - Continuously monitors and cleans URLs in the background
-- **Smart Detection** - Recognizes and removes 50+ types of tracking parameters
-- **Privacy Focused** - 100% local processing, no data collection or network requests
-- **Lightweight** - Minimal CPU and memory footprint
-- **Domain Exclusions** - Whitelist specific domains to skip cleaning
-- **Statistics** - Track daily and total cleaned URL count
+```sh
+xattr -dr com.apple.quarantine /Applications/ZenLink.app
+```
 
-## Installation
+Requires macOS 13 Ventura or later. The build is universal (Apple Silicon and Intel).
+Each release ships a `.sha256` file you can check the download against.
 
-### Download
+## What it does
 
-1. Download the latest version from [Releases](../../releases)
-2. Drag `ZenLink.app` to your Applications folder
-3. Launch the application
-4. Grant clipboard access if prompted
+- Watches the clipboard and rewrites any copied web link that contains known trackers.
+- Leaves everything else alone: text, passwords from a password manager, links with no trackers.
+- Keeps parameters that change the page. A YouTube playlist keeps `list`, a search keeps `q`.
+- Optionally unwraps redirect links such as `google.com/url?q=...` or `l.facebook.com/l.php?u=...`
+  by reading the destination out of the URL, without visiting it.
+- Lets you exclude domains, launch at login, and get a notification when a link is cleaned.
 
-**Note:** On first launch, right-click and select "Open" as the app is not signed with an Apple Developer ID certificate.
+### What gets removed
 
-### Build from Source
+| Scope | Examples |
+| --- | --- |
+| Everywhere | `utm_*`, `gclid`, `fbclid`, `msclkid`, `mc_eid`, `_ga`, `igsh`, `twclid`, `ttclid`, `pk_*`, `mtm_*` |
+| Amazon | `tag`, `linkCode`, `pf_rd_*`, `pd_rd_*`, the `/ref=...` path suffix |
+| YouTube | `si`, `feature`, `pp` |
+| X / Twitter | `s`, `t` |
+| Spotify | `si`, `context` |
+| Google Search | `ved`, `ei`, `sxsrf`, `gs_lcp` |
+| LinkedIn, Reddit, TikTok, eBay, AliExpress and more | site-specific share and tracking tokens |
 
-```bash
-git clone https://github.com/yourusername/zenlink.git
+Site-specific rules only apply to that site, so a `si` or `tag` parameter on another domain is left alone.
+The full list is in [`TrackingRules.swift`](Sources/ZenLinkCore/TrackingRules.swift).
+
+## Privacy
+
+- No network requests. The app does not link against any networking code.
+- No analytics and no telemetry.
+- Links are never written to disk. The five most recent ones are kept in memory for the menu and are gone when you quit.
+- Clipboard content flagged as concealed or transient by password managers is never read.
+- Only two counters (today and total) and your settings are stored in `UserDefaults`.
+
+## Build from source
+
+You need the Xcode Command Line Tools (`xcode-select --install`). Full Xcode is not required.
+
+```sh
+git clone https://github.com/nthnbch/zenlink.git
 cd zenlink
-open ZenLink.xcodeproj
+scripts/build-app.sh      # produces dist/ZenLink.app and dist/ZenLink-<version>.zip
+swift test                # runs the URL cleaning tests
 ```
 
-**Requirements:**
-- macOS 13.0 (Ventura) or later
-- Xcode 15.0+ (for building from source)
+You can also open `Package.swift` in Xcode.
 
-## Usage
-
-1. Launch ZenLink - it appears as an icon in your menu bar
-2. Copy any URL - it's automatically cleaned
-3. Click the menu bar icon to view statistics, settings, and recent activity
-
-### Example
-
-**Before:**
-```
-https://example.com/article?utm_source=google&gclid=abc123&normal_param=value
-```
-
-**After:**
-```
-https://example.com/article?normal_param=value
-```
-
-## Tracking Parameters Removed
-
-ZenLink removes 50+ types of tracking parameters while preserving legitimate URL parameters:
-
-### Categories
-
-- **UTM & Analytics** - `utm_source`, `utm_medium`, `utm_campaign`, `_ga`, `_gl`
-- **Google Ads** - `gclid`, `gclsrc`, `gbraid`, `wbraid`, `gad_source`
-- **Facebook** - `fbclid`, `fb_action_ids`, `fb_ref`, `fb_source`
-- **Microsoft** - `msclkid`
-- **Email Marketing** - `mc_cid`, `mc_eid`, `mkt_tok`, `_hsenc`
-- **Amazon** - `tag`, `linkCode`, `ref_`, `pf_rd_*`
-- **YouTube** - `feature`, `list`, `index`
-- **Tracking IDs** - `scid`, `icid`, `ncid`, `tracking_id`
-- **Redirects** - `redirect`, `redirect_url`, `rurl`, `target`, `dest`
-- **Referrers** - `ref`, `referrer`, `ref_src`, `ref_url`
-- **Social Media** - `igshid`, `epik`, `ssid`
-
-## Configuration
-
-Access settings through the menu bar icon:
-
-### General Settings
-- Toggle automatic cleaning on/off
-- Launch at login
-- Show notifications when a link is cleaned
-- View and reset statistics
-
-### Exclusions
-- Add domains that should skip cleaning
-- Manage exclusion list
-
-### Advanced
-- Adjust clipboard monitoring interval
-- Toggle tracking parameter removal
-- Enable URL normalization
-
-## Privacy & Security
-
-ZenLink is designed with privacy as the top priority:
-
-- Zero network requests - all processing is local
-- No data collection or analytics
-- No URL logging or history storage
-- Open source for transparency
-- Minimal permissions (clipboard access only)
-
-## Architecture
+### Layout
 
 ```
-ZenLink/
-├── ZenLinkApp.swift              # App entry point
-├── MenuBarView.swift             # Menu bar interface
-├── SettingsView.swift            # Settings window
-└── Services/
-    ├── AppSettings.swift         # Settings management
-    ├── ClipboardManager.swift    # Clipboard monitoring
-    └── URLCleaner.swift          # URL cleaning logic
-```
-
-**Technologies:**
-- Language: Swift 5.9+
-- UI Framework: SwiftUI
-- Platform: macOS 13.0+
-- Dependencies: None (100% native Apple frameworks)
-
-## Performance
-
-- CPU Usage: < 0.1% average during monitoring
-- Memory: ~15-20 MB resident footprint
-- Cleaning Speed: < 10ms per URL
-- Battery Impact: Negligible
-
-## Development
-
-```bash
-# Clone repository
-git clone https://github.com/yourusername/zenlink.git
-cd zenlink
-
-# Open in Xcode
-open ZenLink.xcodeproj
-
-# Build release version
-./build_release.sh
+Sources/ZenLinkCore/   URL cleaning engine and tracker rules (no UI, unit tested)
+Sources/ZenLink/       Menu bar app: SwiftUI views, clipboard monitor, settings
+Tests/                 Tests for the cleaning engine
+Resources/             Info.plist and app icon
+scripts/               build-app.sh (app bundle and zip), make-icon.swift (icon)
 ```
 
 ## Contributing
 
-Contributions are welcome! To contribute:
-
-1. Fork the repository
-2. Create a feature branch
-3. Commit your changes
-4. Push to the branch
-5. Open a Pull Request
-
-**Contribution ideas:**
-- Report bugs or issues
-- Suggest new features
-- Add language translations
-- Improve documentation
-- Optimize performance
-
-## Known Limitations
-
-- Launch at Login requires manual setup in System Settings
-- URL shortener resolution not supported (by design for privacy)
-- Initial clipboard check has 2-second delay for app initialization
-
-## Roadmap
-
-- Integrated Launch at Login setup
-- Custom tracking parameter rules
-- Keyboard shortcuts
-- Export/Import settings
-- Browser extensions
+Bug reports, new tracker rules and fixes are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Security issues: see [SECURITY.md](SECURITY.md).
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## Support
-
-- **Bug Reports:** [GitHub Issues](../../issues)
-- **Feature Requests:** [GitHub Discussions](../../discussions)
-- **Changelog:** [CHANGELOG.md](CHANGELOG.md)
-
----
-
-Made for privacy-conscious macOS users. If you find ZenLink useful, please star the repository.
+[MIT](LICENSE)
