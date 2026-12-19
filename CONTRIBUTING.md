@@ -35,7 +35,9 @@ Notes:
 
 - `ZenLinkCore` has no UI or AppKit dependency and should stay that way so it remains testable.
 - Do not add network access of any kind.
-- Keep user-facing strings in English and use `String(localized:)` / `LocalizedStringKey` so translations can be added later.
+- Write user-facing strings in English with `String(localized:)` / `LocalizedStringKey`, and add the key to every `Resources/*.lproj/Localizable.strings` (en, fr, de, it, es).
+- Use the `DDS` tokens in `Theme.swift` for colors, spacing, radii and fonts; never hard-code them.
+- Never log, print or store clipboard content.
 
 ## Pull requests
 

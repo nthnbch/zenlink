@@ -20,9 +20,13 @@ func render(size: Int) -> Data {
         path.fill()
         NSGraphicsContext.restoreGraphicsState()
 
-        NSGradient(colors: [NSColor(red: 0.20, green: 0.78, blue: 0.70, alpha: 1),
-                            NSColor(red: 0.07, green: 0.30, blue: 0.52, alpha: 1)])!
-            .draw(in: path, angle: -60)
+        // Dominium palette: near-black body, a hairline so it stays visible on
+        // dark wallpapers, white glyph. No hue, no gradient.
+        NSColor(srgbRed: 0x0D / 255, green: 0x0D / 255, blue: 0x0D / 255, alpha: 1).setFill()
+        path.fill()
+        NSColor(srgbRed: 0x2E / 255, green: 0x2E / 255, blue: 0x2E / 255, alpha: 1).setStroke()
+        path.lineWidth = max(1, s * 0.006)
+        path.stroke()
 
         let config = NSImage.SymbolConfiguration(pointSize: s * 0.42, weight: .semibold)
             .applying(.init(paletteColors: [.white]))

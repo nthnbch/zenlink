@@ -146,3 +146,29 @@ struct InputTests {
         #expect(clean(once) == once)
     }
 }
+
+@Suite("Clipboard pre-check")
+struct PreCheckTests {
+    private func check(_ text: String) -> Bool { URLCleaner.looksLikeWebURL(Array(text.utf8)) }
+
+    @Test func acceptsSingleWebLinks() {
+        #expect(check("https://example.com/a?b=c"))
+        #expect(check("HTTP://EXAMPLE.COM"))
+        #expect(check("  https://example.com/\n"))
+    }
+
+    @Test func rejectsEverythingElse() {
+        let rejected = [
+            "", "   ", "hunter2", "correct horse battery staple",
+            "https://", "https:// example.com", "ftp://example.com",
+            "see https://example.com", "https://a.com https://b.com",
+            "httpx://example.com", "https:/example.com", "mailto:a@b.c",
+        ]
+        for text in rejected { #expect(!check(text), "\(text)") }
+    }
+
+    @Test func rejectsOversizedPayloads() {
+        let long = "https://example.com/" + String(repeating: "a", count: URLCleaner.maxURLLength)
+        #expect(!check(long))
+    }
+}

@@ -14,10 +14,11 @@ response within a week.
 
 ## Scope
 
-ZenLink reads and rewrites the general pasteboard and makes no network requests. Relevant
-reports include:
+ZenLink reads and rewrites the general pasteboard, can receive clicked links as the default
+browser, and makes no network requests. Relevant reports include:
 
-- clipboard content being read, kept or transmitted when it should not be
+- clipboard content being read, kept, logged or transmitted when it should not be
+- clicked links being opened somewhere other than the browser you chose
 - crafted URLs that crash the app or lead it to rewrite a link into a different destination
 - problems in the build or release process that could affect the distributed binary
 

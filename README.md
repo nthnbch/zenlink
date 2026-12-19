@@ -1,6 +1,6 @@
 # ZenLink
 
-A small macOS menu bar app that removes tracking parameters from the links you copy.
+A small macOS menu bar app that removes tracking parameters from the links you copy or click.
 
 Copy `https://example.com/article?utm_source=newsletter&fbclid=abc&id=42` and paste
 `https://example.com/article?id=42`. Everything happens on your Mac, with no network access.
@@ -24,11 +24,29 @@ Each release ships a `.sha256` file you can check the download against.
 ## What it does
 
 - Watches the clipboard and rewrites any copied web link that contains known trackers.
+- Optionally cleans links you **click** in Mail, Messages, Slack or any other app: ZenLink becomes
+  the default browser, cleans the link and hands it straight to your real browser (Settings >
+  Clicked links). macOS asks you to confirm the change, and one button gives links back to your browser.
 - Leaves everything else alone: text, passwords from a password manager, links with no trackers.
 - Keeps parameters that change the page. A YouTube playlist keeps `list`, a search keeps `q`.
 - Optionally unwraps redirect links such as `google.com/url?q=...` or `l.facebook.com/l.php?u=...`
   by reading the destination out of the URL, without visiting it.
-- Lets you exclude domains, launch at login, and get a notification when a link is cleaned.
+- Lets you exclude domains and launch at login. English, French, German, Italian and Spanish.
+
+### Discreet by design
+
+- No Dock icon, no windows at launch, no sound. A monochrome link icon in the menu bar, dimmed when paused.
+- The menu bar icon can be hidden entirely. Open ZenLink again from Finder or Spotlight to reach the settings.
+- Notifications are off by default and, when on, show a count only, never the link.
+
+### Light on resources
+
+- About 15 MB of memory when idle and no measurable CPU use.
+- macOS has no clipboard notification, so ZenLink reads the clipboard *change counter* (one integer)
+  twice a second with a coalesced timer. The content is read only after a change, and the timer stops
+  while ZenLink is paused.
+- The menu and the settings window are built when opened and released when closed. The bundled fonts
+  are loaded the first time one of them opens.
 
 ### What gets removed
 
@@ -47,11 +65,20 @@ The full list is in [`TrackingRules.swift`](Sources/ZenLinkCore/TrackingRules.sw
 
 ## Privacy
 
-- No network requests. The app does not link against any networking code.
-- No analytics and no telemetry.
-- Links are never written to disk. The five most recent ones are kept in memory for the menu and are gone when you quit.
-- Clipboard content flagged as concealed or transient by password managers is never read.
+- No network requests, no analytics, no telemetry, no logs.
+- Anything you copy that is not a single web link is dropped as soon as it is seen: the raw bytes are
+  checked in place and never turned into text, kept, logged or displayed.
+- Clipboard content flagged as concealed or transient by password managers is not read at all.
+- Links are never written to disk. Up to five cleaned links are kept in memory for the menu, and you
+  can turn that off. They are gone when you quit.
 - Only two counters (today and total) and your settings are stored in `UserDefaults`.
+
+## Design
+
+The interface follows the Dominium design system: pure black and white (red only for destructive
+actions), Fibonacci spacing (3, 5, 8, 13, 21, 34), radii of 5, 13 and 21, Inter for text and
+UnifrakturCook for the brand title. It follows the system light or dark appearance. Both fonts are
+bundled under the SIL Open Font License (see [`Resources/Fonts`](Resources/Fonts/LICENSE.md)).
 
 ## Build from source
 
@@ -72,7 +99,7 @@ You can also open `Package.swift` in Xcode.
 Sources/ZenLinkCore/   URL cleaning engine and tracker rules (no UI, unit tested)
 Sources/ZenLink/       Menu bar app: SwiftUI views, clipboard monitor, settings
 Tests/                 Tests for the cleaning engine
-Resources/             Info.plist and app icon
+Resources/             Info.plist, app icon, fonts and translations (*.lproj)
 scripts/               build-app.sh (app bundle and zip), make-icon.swift (icon)
 ```
 

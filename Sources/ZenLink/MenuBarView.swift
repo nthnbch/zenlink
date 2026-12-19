@@ -1,92 +1,101 @@
 import SwiftUI
 
+/// Content of the popover opened from the menu bar icon.
 struct MenuBarView: View {
+    let openSettings: () -> Void
+    let copy: (String) -> Void
+
     @EnvironmentObject private var settings: AppSettings
-    @EnvironmentObject private var monitor: ClipboardMonitor
-    @Environment(\.openWindow) private var openWindow
+    @EnvironmentObject private var log: ActivityLog
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: DDS.Space.m) {
             header
-            Divider()
             statistics
-            Divider()
-            activity
-            Divider()
+            if settings.keepRecentLinks { recent }
             footer
         }
+        .padding(DDS.Space.m)
         .frame(width: 300)
+        .background(DDS.Palette.background)
     }
 
     private var header: some View {
-        HStack {
-            Text("ZenLink").font(.headline)
-            Spacer()
-            Text(settings.isEnabled ? "Active" : "Paused")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Toggle("Enable ZenLink", isOn: $settings.isEnabled)
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
+        Toggle(isOn: $settings.isEnabled) {
+            HStack(alignment: .firstTextBaseline, spacing: DDS.Space.s) {
+                Text("ZenLink")
+                    .font(DDS.brand(DDS.Size.headline))
+                    .foregroundStyle(DDS.Palette.text)
+                    .accessibilityAddTraits(.isHeader)
+                (settings.isEnabled ? Text("Active") : Text("Paused"))
+                    .font(DDS.text(DDS.Size.small))
+                    .foregroundStyle(DDS.Palette.muted)
+            }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .toggleStyle(DDSSwitchStyle())
+        .padding(.horizontal, DDS.Space.xs)
     }
 
     private var statistics: some View {
-        HStack(spacing: 0) {
-            stat(value: settings.todayCleaned, label: "Today")
-            Divider().frame(height: 28)
-            stat(value: settings.totalCleaned, label: "Total")
+        Card(radius: DDS.Radius.medium) {
+            HStack(spacing: 0) {
+                stat(settings.todayCleaned, label: "Today")
+                Rectangle().fill(DDS.Palette.border).frame(width: 1, height: 34)
+                stat(settings.totalCleaned, label: "Total")
+            }
+            .padding(.vertical, DDS.Space.m)
         }
-        .padding(.vertical, 10)
     }
 
-    private func stat(value: Int, label: LocalizedStringKey) -> some View {
-        VStack(spacing: 2) {
-            Text("\(value)")
-                .font(.system(.title2, design: .rounded).weight(.semibold))
+    private func stat(_ value: Int, label: LocalizedStringKey) -> some View {
+        VStack(spacing: DDS.Space.xxs) {
+            Text(value, format: .number)
+                .font(DDS.text(DDS.Size.headline, .semibold))
                 .monospacedDigit()
-            Text(label).font(.caption).foregroundStyle(.secondary)
+                .foregroundStyle(DDS.Palette.text)
+            Text(label)
+                .font(DDS.text(DDS.Size.small))
+                .foregroundStyle(DDS.Palette.muted)
         }
         .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 
-    private var activity: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Recent")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 14)
-                .padding(.top, 8)
-
-            if monitor.recentActivity.isEmpty {
-                Text("Copy a link and it will show up here.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
+    private var recent: some View {
+        VStack(alignment: .leading, spacing: DDS.Space.xs) {
+            HStack {
+                SectionLabel(title: "Recent")
+                Spacer()
+                if !log.items.isEmpty {
+                    Button("Clear") { log.clear() }
+                        .buttonStyle(.plain)
+                        .font(DDS.text(DDS.Size.small))
+                        .foregroundStyle(DDS.Palette.muted)
+                        .padding(.horizontal, DDS.Space.s)
+                }
+            }
+            if log.items.isEmpty {
+                Text("Copy or click a link with trackers and it shows up here.")
+                    .font(DDS.text(DDS.Size.small))
+                    .foregroundStyle(DDS.Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, DDS.Space.s)
             } else {
-                ForEach(monitor.recentActivity) { item in
-                    ActivityRow(item: item) { monitor.write(item.cleaned) }
+                VStack(spacing: 0) {
+                    ForEach(log.items) { item in
+                        ActivityRow(item: item) { copy(item.cleaned) }
+                    }
                 }
             }
         }
-        .padding(.bottom, 6)
     }
 
     private var footer: some View {
         VStack(spacing: 0) {
-            MenuButton(title: "Settings…", shortcut: ",") {
-                NSApp.activate(ignoringOtherApps: true)
-                openWindow(id: SettingsWindow.id)
-            }
-            MenuButton(title: "Quit ZenLink", shortcut: "q") {
-                NSApp.terminate(nil)
-            }
+            Rectangle().fill(DDS.Palette.border).frame(height: 1).padding(.bottom, DDS.Space.xs)
+            MenuRow(title: "Settings…", shortcut: "⌘,", action: openSettings)
+            MenuRow(title: "Quit ZenLink", shortcut: "⌘Q") { NSApp.terminate(nil) }
         }
-        .padding(.vertical, 4)
     }
 }
 
@@ -94,67 +103,57 @@ private struct ActivityRow: View {
     let item: Activity
     let copy: () -> Void
     @State private var copied = false
-    @State private var hovering = false
 
     var body: some View {
-        Button {
+        HoverRow(action: {
             copy()
             copied = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { copied = false }
-        } label: {
-            HStack(spacing: 8) {
+        }) {
+            HStack(spacing: DDS.Space.s) {
+                Image(systemName: item.source == .clicked ? "cursorarrow.click" : "doc.on.clipboard")
+                    .font(.system(size: DDS.Size.small))
+                    .foregroundStyle(DDS.Palette.muted)
+                    .frame(width: 21)
+                    .accessibilityLabel(item.source == .clicked ? Text("Clicked") : Text("Copied"))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(item.host).font(.callout).lineLimit(1)
-                    Text(removedLabel).font(.caption2).foregroundStyle(.secondary)
+                    Text(item.host)
+                        .font(DDS.text(DDS.Size.body, .medium))
+                        .foregroundStyle(DDS.Palette.text)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(copied ? "Copied to clipboard" : detail)
+                        .font(DDS.text(DDS.Size.caption))
+                        .foregroundStyle(DDS.Palette.muted)
                 }
-                Spacer(minLength: 8)
-                Text(copied ? "Copied" : "Copy")
-                    .font(.caption)
-                    .foregroundStyle(copied ? Color.green : Color.secondary)
-                    .opacity(copied || hovering ? 1 : 0)
-                Text(item.date, style: .relative)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                Spacer(minLength: DDS.Space.s)
+                Text(item.date, format: .dateTime.hour().minute())
+                    .font(DDS.text(DDS.Size.caption))
                     .monospacedDigit()
+                    .foregroundStyle(DDS.Palette.muted)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 4)
-            .background(hovering ? Color.primary.opacity(0.08) : .clear)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
         .help(item.cleaned)
+        .accessibilityHint(Text("Copies the clean link"))
     }
 
-    private var removedLabel: String {
-        item.removedCount > 0 ? String(localized: "\(item.removedCount) parameter(s) removed") : String(localized: "Link simplified")
+    private var detail: LocalizedStringKey {
+        item.removedCount > 0 ? "Trackers removed: \(item.removedCount)" : "Link simplified"
     }
 }
 
-private struct MenuButton: View {
+private struct MenuRow: View {
     let title: LocalizedStringKey
-    let shortcut: KeyEquivalent
+    let shortcut: String
     let action: () -> Void
-    @State private var hovering = false
 
     var body: some View {
-        Button(action: action) {
+        HoverRow(action: action) {
             HStack {
-                Text(title)
+                Text(title).font(DDS.text()).foregroundStyle(DDS.Palette.text)
                 Spacer()
-                Text("⌘" + String(shortcut.character).uppercased())
-                    .foregroundStyle(.secondary)
+                Text(shortcut).font(DDS.text(DDS.Size.small)).foregroundStyle(DDS.Palette.muted)
             }
-            .font(.callout)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 5)
-            .background(hovering ? Color.accentColor.opacity(0.9) : .clear)
-            .foregroundStyle(hovering ? Color.white : Color.primary)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .keyboardShortcut(shortcut, modifiers: .command)
-        .onHover { hovering = $0 }
     }
 }

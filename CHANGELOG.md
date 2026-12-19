@@ -4,6 +4,29 @@ All notable changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-19
+
+### Added
+- **Clean clicked links**: ZenLink can become the default browser, clean every link you click in any
+  app and pass it to your real browser. Off by default; macOS asks you to confirm.
+- **Hide the menu bar icon**: open ZenLink again from Finder or Spotlight to reach the settings.
+- **Turn off recent links**: nothing is kept in memory, not even the last five cleaned links.
+- Five languages: English, French, German, Italian and Spanish.
+
+### Changed
+- New interface following the Dominium design system: black and white, Fibonacci spacing,
+  Inter and UnifrakturCook, light and dark. The settings are now a single page.
+- Monochrome app icon and menu bar icon; the icon dims when ZenLink is paused.
+- Lower resource use: about 15 MB idle (was 19 MB), half as many wake-ups, and the timer stops
+  while paused. The menu and settings are released when closed, fonts load only when needed.
+- Notifications show only a count, never the domain, because Notification Center keeps them on disk.
+  A new notification replaces the previous one.
+
+### Security
+- Copied content that is not a single web link is checked as raw bytes and dropped without ever
+  being turned into text, stored, logged or displayed.
+- The original, uncleaned link is no longer kept in memory.
+
 ## [1.2.0] - 2026-11-03
 
 A rewrite of the core with a focus on not breaking links.

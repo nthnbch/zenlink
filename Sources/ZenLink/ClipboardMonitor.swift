@@ -1,28 +1,30 @@
 import AppKit
 import ZenLinkCore
 
-struct Activity: Identifiable {
-    let id = UUID()
-    let date = Date()
-    let host: String
-    let original: String
-    let cleaned: String
-    let removedCount: Int
-}
-
-/// Watches the general pasteboard and replaces copied URLs with their clean version.
+/// Watches the general pasteboard and replaces copied web links with their
+/// clean version.
+///
+/// Cost and privacy:
+/// - macOS has no pasteboard notification, so a timer reads the change counter
+///   a few times a second. That is one integer, never the content. The timer is
+///   coalesced by the system and stops entirely while ZenLink is paused.
+/// - On a change, the raw bytes are checked in place. Unless they are a single
+///   http(s) link, they are dropped at once: never decoded into a string, stored,
+///   logged or displayed.
+/// - Anything flagged as concealed or transient (password managers) is not read at all.
 @MainActor
-final class ClipboardMonitor: ObservableObject {
-    @Published private(set) var recentActivity: [Activity] = []
-
+final class ClipboardMonitor {
     private let settings: AppSettings
+    private let log: ActivityLog
     private let pasteboard = NSPasteboard.general
     private var timer: Timer?
     private var lastChangeCount: Int
-    private let maxActivities = 5
 
-    /// Pasteboard types set by password managers and similar tools to flag
-    /// content that must never be read or altered.
+    private static let interval: TimeInterval = 0.5
+    private static let tolerance: TimeInterval = 0.25
+
+    /// Types that password managers and similar tools add to flag content
+    /// that must never be read or changed (see nspasteboard.org).
     private static let privateTypes: Set<NSPasteboard.PasteboardType> = [
         .init("org.nspasteboard.ConcealedType"),
         .init("org.nspasteboard.TransientType"),
@@ -30,22 +32,30 @@ final class ClipboardMonitor: ObservableObject {
         .init("com.agilebits.onepassword"),
     ]
 
-    init(settings: AppSettings? = nil) {
-        self.settings = settings ?? AppSettings.shared
-        // Ignore whatever was copied before launch; only react to new copies.
+    /// Marks what ZenLink writes, so clipboard managers know where it came from.
+    private static let sourceType = NSPasteboard.PasteboardType("org.nspasteboard.source")
+
+    init(settings: AppSettings, log: ActivityLog) {
+        self.settings = settings
+        self.log = log
         lastChangeCount = pasteboard.changeCount
-        start()
     }
 
-    deinit { timer?.invalidate() }
-
-    private func start() {
-        let timer = Timer(timeInterval: 0.4, repeats: true) { [weak self] _ in
+    func start() {
+        guard timer == nil else { return }
+        // Ignore whatever was copied while paused or before launch.
+        lastChangeCount = pasteboard.changeCount
+        let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.poll() }
         }
-        timer.tolerance = 0.2
+        timer.tolerance = Self.tolerance
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
     }
 
     private func poll() {
@@ -53,40 +63,37 @@ final class ClipboardMonitor: ObservableObject {
         guard count != lastChangeCount else { return }
         lastChangeCount = count
 
-        guard settings.isEnabled else { return }
-        settings.rollOverDayIfNeeded()
-
-        let types = Set(pasteboard.types ?? [])
-        guard types.isDisjoint(with: Self.privateTypes),
-              let text = pasteboard.string(forType: .string)
+        guard let text = readWebLink(),
+              let result = settings.cleaner.clean(text),
+              result.wasChanged
         else { return }
 
-        // Cheap pre-check: skip anything that cannot be a single URL.
-        guard text.utf8.count < 8192, text.contains("://") else { return }
-
-        let cleaner = URLCleaner(options: settings.cleanerOptions)
-        guard let result = cleaner.clean(text), result.wasChanged else { return }
-
         write(result.cleaned)
-        settings.recordCleaned()
+        log.record(result, source: .copied)
+    }
 
-        let host = URL(string: result.cleaned)?.host ?? result.cleaned
-        let activity = Activity(host: host, original: result.original, cleaned: result.cleaned,
-                                removedCount: result.removedParameters.count)
-        recentActivity.insert(activity, at: 0)
-        if recentActivity.count > maxActivities { recentActivity.removeLast() }
+    /// Returns the clipboard text only if it is a single web link.
+    private func readWebLink() -> String? {
+        guard let types = pasteboard.types,
+              types.contains(.string),
+              Set(types).isDisjoint(with: Self.privateTypes)
+        else { return nil }
 
-        if settings.showNotifications {
-            Notifier.notifyCleaned(host: host, removedCount: result.removedParameters.count)
+        // The autorelease pool makes AppKit release its copy of the bytes right
+        // here, instead of at the end of the run loop turn.
+        return autoreleasepool {
+            guard let data = pasteboard.data(forType: .string),
+                  URLCleaner.looksLikeWebURL(data)
+            else { return nil }
+            return String(decoding: data, as: UTF8.self)
         }
     }
 
-    /// Puts a string on the pasteboard without triggering another cleaning pass.
-    func write(_ string: String) {
+    /// Puts a link on the pasteboard without triggering another cleaning pass.
+    func write(_ link: String) {
         pasteboard.clearContents()
-        pasteboard.setString(string, forType: .string)
+        pasteboard.setString(link, forType: .string)
+        pasteboard.setString(Bundle.main.bundleIdentifier ?? "ZenLink", forType: Self.sourceType)
         lastChangeCount = pasteboard.changeCount
     }
-
-    func clearActivity() { recentActivity.removeAll() }
 }

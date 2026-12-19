@@ -58,6 +58,44 @@ public struct URLCleaner: Sendable {
         return url
     }
 
+    /// Longest clipboard payload ZenLink will consider as a link, in bytes.
+    public static let maxURLLength = 8192
+
+    /// Cheap check on raw UTF-8 bytes, done before any `String` is created:
+    /// true only for a single `http://` or `https://` token, optionally
+    /// surrounded by whitespace. Lets the caller drop anything else (passwords,
+    /// messages, code) without ever turning it into text.
+    public static func looksLikeWebURL<Bytes: Collection>(_ bytes: Bytes) -> Bool where Bytes.Element == UInt8 {
+        guard bytes.count <= maxURLLength else { return false }
+        func isSpace(_ b: UInt8) -> Bool { b == 0x20 || (0x09...0x0D).contains(b) }
+
+        var start = bytes.startIndex
+        while start != bytes.endIndex, isSpace(bytes[start]) { start = bytes.index(after: start) }
+
+        // Case-insensitive "http", optional "s", then "://".
+        var index = start
+        for expected in Array("http".utf8) {
+            guard index != bytes.endIndex, bytes[index] | 0x20 == expected else { return false }
+            index = bytes.index(after: index)
+        }
+        if index != bytes.endIndex, bytes[index] | 0x20 == UInt8(ascii: "s") { index = bytes.index(after: index) }
+        for expected in Array("://".utf8) {
+            guard index != bytes.endIndex, bytes[index] == expected else { return false }
+            index = bytes.index(after: index)
+        }
+        guard index != bytes.endIndex, !isSpace(bytes[index]) else { return false }
+
+        // No whitespace inside the token; trailing whitespace is fine.
+        var sawSpace = false
+        while index != bytes.endIndex {
+            let space = isSpace(bytes[index])
+            if sawSpace && !space { return false }
+            sawSpace = sawSpace || space
+            index = bytes.index(after: index)
+        }
+        return true
+    }
+
     /// Cleans the URL contained in `text`. Returns nil when `text` is not a
     /// single web URL or its domain is excluded.
     public func clean(_ text: String) -> CleaningResult? {

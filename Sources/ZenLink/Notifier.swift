@@ -2,24 +2,26 @@ import Foundation
 import UserNotifications
 
 /// Thin wrapper around UNUserNotificationCenter.
-/// Notifications only work from a proper .app bundle, so every call is a no-op
-/// when running as a bare executable (e.g. `swift run`).
+///
+/// Notification Center keeps delivered notifications on disk, so they never
+/// contain the link or its domain, only a count.
+/// Notifications need a real .app bundle, so every call is a no-op under `swift run`.
 enum Notifier {
     private static var isAvailable: Bool { Bundle.main.bundleURL.pathExtension == "app" }
+    private static let identifier = "link-cleaned"
 
     static func requestAuthorization() {
         guard isAvailable else { return }
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
     }
 
-    static func notifyCleaned(host: String, removedCount: Int) {
+    static func notifyCleaned(removedCount: Int) {
         guard isAvailable else { return }
         let content = UNMutableNotificationContent()
         content.title = String(localized: "Link cleaned")
-        content.body = removedCount > 0
-            ? String(localized: "\(host): \(removedCount) tracking parameter(s) removed")
-            : host
-        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        content.body = String(localized: "Trackers removed: \(removedCount)")
+        // A fixed identifier replaces the previous notification instead of piling up.
+        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
     }
 }
