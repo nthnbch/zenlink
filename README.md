@@ -100,7 +100,7 @@ Sources/ZenLinkCore/   URL cleaning engine and tracker rules (no UI, unit tested
 Sources/ZenLink/       Menu bar app: SwiftUI views, clipboard monitor, settings
 Tests/                 Tests for the cleaning engine
 Resources/             Info.plist, app icon, fonts and translations (*.lproj)
-scripts/               build-app.sh (app bundle and zip), make-icon.swift (icon)
+scripts/               build-app.sh (app bundle and zip), make-icon.sh (icon, from the Dominium design system)
 ```
 
 ## Contributing
