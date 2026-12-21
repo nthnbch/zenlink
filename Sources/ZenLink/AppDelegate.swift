@@ -62,12 +62,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         router.open(urls)
     }
 
+    /// The Dominium "z" (UnifrakturCook), as a template image so macOS tints it for light, dark and paused.
+    /// Falls back to the system "link" symbol when the bundle has no resources (`swift run`).
+    private static let menuBarImage: NSImage? = {
+        let image = Bundle.main.image(forResource: "MenuBarTemplate")
+            ?? NSImage(systemSymbolName: "link", accessibilityDescription: nil)
+        image?.size = NSSize(width: 22, height: 22)
+        image?.isTemplate = true
+        image?.accessibilityDescription = "ZenLink"
+        return image
+    }()
+
     private func apply(enabled: Bool) {
         enabled ? monitor.start() : monitor.stop()
         guard let button = statusItem?.button else { return }
-        let image = NSImage(systemSymbolName: "link", accessibilityDescription: "ZenLink")
-        image?.isTemplate = true
-        button.image = image
+        button.image = Self.menuBarImage
         button.appearsDisabled = !enabled
         button.toolTip = enabled ? "ZenLink" : String(localized: "ZenLink (paused)")
     }

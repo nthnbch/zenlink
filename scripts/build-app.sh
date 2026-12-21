@@ -47,6 +47,7 @@ else
 fi
 sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD/" Resources/Info.plist > "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+cp Resources/MenuBarTemplate.png Resources/MenuBarTemplate@2x.png "$APP/Contents/Resources/"
 # Fonts are registered by the app itself, the first time a window opens.
 cp -R Resources/Fonts "$APP/Contents/Resources/Fonts"
 for lproj in Resources/*.lproj; do
