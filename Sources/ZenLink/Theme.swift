@@ -30,15 +30,17 @@ enum DDS {
         static let card = dynamic(light: 0xFFFFFF, dark: 0x141414)
         static let hover = dynamic(light: 0xF4F4F4, dark: 0x1A1A1A)
         static let border = dynamic(light: 0xE5E5E5, dark: 0x2E2E2E)
-        static let inputBorder = dynamic(light: 0xD4D4D4, dark: 0x404040)
+        /// Borders that identify a control (>= 3:1, WCAG 1.4.11).
+        static let inputBorder = dynamic(light: 0x858585, dark: 0x757575)
         static let text = dynamic(light: 0x0D0D0D, dark: 0xF5F5F5)
-        static let muted = dynamic(light: 0x737373, dark: 0xA3A3A3)
+        static let muted = dynamic(light: 0x6B6B6B, dark: 0xA3A3A3)
         /// Inverted surfaces: primary buttons, switch track when on.
         static let primary = text
         static let onPrimary = dynamic(light: 0xFFFFFF, dark: 0x0D0D0D)
         /// Switch knob when off: white on light, mid grey on dark so it stays visible.
         static let knobOff = dynamic(light: 0xFFFFFF, dark: 0x737373)
-        static let danger = Color(hex: 0xEF4444)
+        /// Danger text and icons (>= 4.5:1). Red is only for destructive actions.
+        static let danger = dynamic(light: 0xB91C1C, dark: 0xF87171)
 
         private static func dynamic(light: UInt32, dark: UInt32) -> Color {
             Color(nsColor: NSColor(name: nil) { appearance in
@@ -82,7 +84,7 @@ enum DDS {
     }
 
     static func animation(reduceMotion: Bool) -> Animation? {
-        reduceMotion ? nil : .timingCurve(0.4, 0, 0.2, 1, duration: 0.15)
+        reduceMotion ? nil : .timingCurve(0.4, 0, 0.2, 1, duration: 0.144) // Fibonacci ms
     }
 }
 
@@ -174,7 +176,7 @@ struct DDSButtonStyle: ButtonStyle {
             .background(background, in: RoundedRectangle(cornerRadius: DDS.Radius.medium, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: DDS.Radius.medium, style: .continuous)
                 .strokeBorder(kind == .primary ? .clear : DDS.Palette.inputBorder, lineWidth: 1))
-            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.382)
             .contentShape(RoundedRectangle(cornerRadius: DDS.Radius.medium, style: .continuous))
     }
 
